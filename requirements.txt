@@ -1,0 +1,51 @@
+# Day 18 - dependencies of the RAG service.
+#
+# NOTE: keep this file pure ASCII. pip reads requirements.txt using the system
+# locale (cp1251 on this machine) and dies with UnicodeDecodeError on a UTF-8
+# em dash, a "yo" or curly quotes. No non-ASCII characters below, on purpose.
+#
+# The list is deliberately SHORT: only what the project imports directly.
+# Everything else (chroma-hnswlib, onnxruntime, kubernetes, opentelemetry,
+# grpcio, posthog, pypika, transformers, fsspec) arrives transitively from
+# chromadb and sentence-transformers - pip resolves it.
+#
+# The previous version of this file was a `pip freeze` dump of a polluted
+# environment: 106 packages, including pandas, protobuf and fsspec that the
+# service never uses and that were dragged in by mlflow / datasets. While those
+# extra pins were here, `pip install -r requirements.txt` reported dependency
+# conflicts against mlflow, datasets and databricks-sdk already installed in
+# the shared system interpreter. The service imports none of them, so the
+# conflicts were noise - but a requirements file has no business naming
+# packages the project does not depend on.
+#
+# THREE PINS ARE MANDATORY, the rest only freeze the verified configuration:
+#
+#   chromadb==0.4.24  the service checks the version on startup
+#                     (require_chroma_version, app/main.py) and exits with a
+#                     readable message on mismatch. The 1.x line needs
+#                     different collection API calls.
+#   numpy==1.26.4     chromadb 0.4.24 uses np.float_, removed in NumPy 2.0.
+#                     Without this pin `import chromadb` raises
+#                     AttributeError and the service cannot start at all.
+#   torch==2.14.0     comes from sentence-transformers, is installed
+#                     automatically and weighs ~250 MB, so it is pinned here
+#                     explicitly to keep the configuration reproducible.
+
+chromadb==0.4.24
+numpy==1.26.4
+sentence-transformers==6.1.0
+torch==2.14.0
+
+# HTTP layer
+fastapi==0.141.1
+uvicorn==0.54.0
+pydantic==2.13.5
+
+# Talking to the Ollama daemon: check_ollama() hits /api/tags through requests
+# (2 s timeout), generation goes through the ollama client.
+ollama==0.6.2
+requests==2.34.2
+
+# Tests only: test_service.py goes over the network, test_errors.py drives
+# TestClient. Not needed on a deployment host.
+httpx==0.28.1
